@@ -1,15 +1,15 @@
-FROM python:latest
+FROM python:3.12.8-slim-bookworm
+WORKDIR /srv
 
-RUN apt-get update
-RUN apt-get install -y vim curl git
-
-WORKDIR /app
+# 1. Правка обработчика сбрасывает кеш установки пакетов.
 COPY . .
+# 2. Архивы колес остаются рядом с установленными библиотеками.
+RUN pip wheel --no-cache-dir -w /wheels -r app/requirements.txt && pip install --no-cache-dir --no-index --find-links=/wheels -r app/requirements.txt
 
-RUN pip install fastapi uvicorn sqlalchemy
-
-ENV DATABASE_URL=sqlite:////data/notes.db
+# 3. При первом запуске SQLite создает файл в /data от root.
 RUN mkdir /data
-
+VOLUME /data
 EXPOSE 8000
-ENTRYPOINT uvicorn app.main:app --host 0.0.0.0 --port 8000
+# 4. Оболочка ждет Python и не передает ему SIGTERM.
+ENTRYPOINT ["/bin/sh", "-c", "python -m app \"$@\"; exit $?", "tracker"]
+CMD ["serve"]

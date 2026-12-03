@@ -1,59 +1,92 @@
-"""Сервис заметок: хранит заметки в базе, адрес базы берется из DATABASE_URL."""
+"""Дедлайны по курсам. Ближайшие задания идут первыми."""
+
 import os
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import Column, DateTime, Integer, String, create_engine, select, text
+from pydantic import BaseModel, StringConstraints
+from sqlalchemy import Boolean, Column, Date, Integer, String, URL, create_engine, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, declarative_base
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:////data/notes.db")
 
-engine = create_engine(DATABASE_URL)
+def database_url():
+    if "DB_HOST" not in os.environ:
+        return "sqlite:////data/deadlines.db"
+    return URL.create(
+        "postgresql+psycopg",
+        host=os.environ["DB_HOST"],
+        port=int(os.getenv("DB_PORT", "5432")),
+        database=os.environ["DB_NAME"],
+        username=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        query={"connect_timeout": "2"},
+    )
+
+
+engine = create_engine(database_url(), pool_pre_ping=True)
 Base = declarative_base()
+app = FastAPI(title="Сроки сдачи по курсам")
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 
 
-class Note(Base):
-    __tablename__ = "notes"
+class Deadline(Base):
+    __tablename__ = "deadlines"
     id = Column(Integer, primary_key=True)
-    text = Column(String(1000), nullable=False)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    course = Column(String(160), nullable=False)
+    title = Column(String(160), nullable=False)
+    due = Column(Date, nullable=False)
+    submitted = Column(Boolean, nullable=False, default=False)
 
 
-class NoteIn(BaseModel):
-    text: str
+class Assignment(BaseModel):
+    course: Label
+    title: Label
+    due: date
 
 
-@asynccontextmanager
-async def lifespan(app):
-    Base.metadata.create_all(engine)
-    yield
+class AssignmentView(Assignment):
+    id: int
+    submitted: bool
 
 
-app = FastAPI(title="notes", lifespan=lifespan)
-
-
-@app.get("/health")
-def health():
-    with engine.connect() as conn:
-        conn.execute(text("select 1"))
+@app.get("/health/live")
+def live():
     return {"status": "ok"}
 
 
-@app.get("/notes")
-def list_notes():
-    with Session(engine) as s:
-        notes = s.scalars(select(Note).order_by(Note.id)).all()
-        return [{"id": n.id, "text": n.text, "created_at": n.created_at} for n in notes]
+@app.get("/health/ready")
+def ready():
+    try:
+        with engine.connect() as conn:
+            conn.execute(select(Deadline.id).limit(1))
+    except SQLAlchemyError:
+        raise HTTPException(503, "Таблица дедлайнов недоступна")
+    return {"status": "ready"}
 
 
-@app.post("/notes", status_code=201)
-def add_note(note: NoteIn):
-    if not note.text.strip():
-        raise HTTPException(400, "пустая заметка")
-    with Session(engine) as s:
-        n = Note(text=note.text)
-        s.add(n)
-        s.commit()
-        return {"id": n.id, "text": n.text}
+@app.get("/deadlines", response_model=list[AssignmentView])
+def deadlines():
+    with Session(engine) as session:
+        return session.scalars(select(Deadline).order_by(Deadline.due, Deadline.id)).all()
+
+
+@app.post("/deadlines", status_code=201, response_model=AssignmentView)
+def add(assignment: Assignment):
+    with Session(engine, expire_on_commit=False) as session:
+        row = Deadline(**assignment.model_dump())
+        session.add(row)
+        session.commit()
+        return row
+
+
+@app.put("/deadlines/{deadline_id}/submitted", response_model=AssignmentView)
+def submit(deadline_id: int):
+    with Session(engine, expire_on_commit=False) as session:
+        row = session.get(Deadline, deadline_id)
+        if row is None:
+            raise HTTPException(404, "Задание не найдено")
+        row.submitted = True
+        session.commit()
+        return row
