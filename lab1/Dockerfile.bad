@@ -1,0 +1,15 @@
+FROM python:3.12.8-slim-bookworm
+WORKDIR /srv
+
+# 1. Правка обработчика сбрасывает кеш установки пакетов.
+COPY . .
+# 2. Архивы колес остаются рядом с установленными библиотеками.
+RUN pip wheel --no-cache-dir -w /wheels -r app/requirements.txt && pip install --no-cache-dir --no-index --find-links=/wheels -r app/requirements.txt
+
+# 3. При первом запуске SQLite создает файл в /data от root.
+RUN mkdir /data
+VOLUME /data
+EXPOSE 8000
+# 4. Оболочка ждет Python и не передает ему SIGTERM.
+ENTRYPOINT ["/bin/sh", "-c", "python -m app \"$@\"; exit $?", "tracker"]
+CMD ["serve"]
