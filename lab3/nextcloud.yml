@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nextcloud
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: nextcloud}
+  template:
+    metadata:
+      labels: {app: nextcloud}
+    spec:
+      containers:
+        - name: nextcloud
+          image: nextcloud:stable-apache
+          ports:
+            - {name: http, containerPort: 80}
+          envFrom:
+            - configMapRef: {name: nextcloud-config}
+            - configMapRef: {name: postgres-config}
+            - secretRef: {name: postgres-login}
+            - secretRef: {name: nextcloud-login}
+          startupProbe:
+            httpGet:
+              path: /status.php
+              port: http
+              httpHeaders:
+                - {name: Host, value: localhost}
+            periodSeconds: 5
+            failureThreshold: 120
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 15
+          readinessProbe:
+            exec:
+              command:
+                - php
+                - -r
+                - |
+                  $db = new PDO("pgsql:host=".getenv("POSTGRES_HOST").";dbname=".getenv("POSTGRES_DB"),
+                      getenv("POSTGRES_USER"), getenv("POSTGRES_PASSWORD"));
+                  $db->query("SELECT 1 FROM oc_users LIMIT 1");
+            timeoutSeconds: 3
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nextcloud
+spec:
+  selector: {app: nextcloud}
+  ports:
+    - port: 80
+      targetPort: http
