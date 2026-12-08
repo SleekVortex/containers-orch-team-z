@@ -1,0 +1,49 @@
+name: deadlines-lab2
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: deadlines-lab2-db
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [tracker]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  init:
+    build:
+      context: ..
+      dockerfile: lab1/Dockerfile.good
+    image: deadlines-lab2:local
+    pull_policy: build
+    container_name: deadlines-lab2-init
+    env_file: .env
+    command: ["migrate"]
+    networks: [tracker]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  api:
+    image: deadlines-lab2:local
+    pull_policy: never
+    container_name: deadlines-lab2-api
+    env_file: .env
+    command: ["serve"]
+    ports:
+      - "127.0.0.1:${API_PORT}:8000"
+    networks: [tracker]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+networks:
+  tracker:
+
+volumes:
+  pgdata:
