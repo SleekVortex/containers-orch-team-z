@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - config.yml
+  - postgres.yml
+  - api.yml
+secretGenerator:
+  - name: postgres-login
+    envs: [postgres.env]
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: deadline-tracker
+    includeTemplates: true
