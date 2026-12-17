@@ -17,7 +17,7 @@ spec:
           args: [migrate]
           envFrom:
             - configMapRef: {name: tracker-config}
-            - secretRef: {name: postgres-login}
+            - secretRef: {name: tracker-login}
       containers:
         - name: api
           image: deadlines-lab4:local
@@ -25,7 +25,7 @@ spec:
           args: [serve]
           envFrom:
             - configMapRef: {name: tracker-config}
-            - secretRef: {name: postgres-login}
+            - secretRef: {name: tracker-login}
           ports:
             - {name: http, containerPort: 8000}
           livenessProbe:

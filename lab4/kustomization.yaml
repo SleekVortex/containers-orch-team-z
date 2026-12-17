@@ -5,6 +5,8 @@ resources:
   - postgres.yml
   - api.yml
 secretGenerator:
+  - name: tracker-login
+    envs: [tracker.env]
   - name: postgres-login
     envs: [postgres.env]
 labels:

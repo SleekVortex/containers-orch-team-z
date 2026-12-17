@@ -27,18 +27,9 @@ spec:
           image: postgres:17-alpine
           ports:
             - {name: postgres, containerPort: 5432}
-          env:
-            - name: POSTGRES_DB
-              valueFrom:
-                configMapKeyRef: {name: tracker-config, key: DB_NAME}
-            - name: POSTGRES_USER
-              valueFrom:
-                secretKeyRef: {name: postgres-login, key: DB_USER}
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef: {name: postgres-login, key: DB_PASSWORD}
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
+          envFrom:
+            - configMapRef: {name: postgres-config}
+            - secretRef: {name: postgres-login}
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

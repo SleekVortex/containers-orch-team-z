@@ -5,3 +5,11 @@ metadata:
 data:
   DB_HOST: postgres
   DB_NAME: deadlines
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config
+data:
+  POSTGRES_DB: deadlines
+  PGDATA: /var/lib/postgresql/data/pgdata
