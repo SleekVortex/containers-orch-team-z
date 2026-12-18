@@ -17,7 +17,7 @@ kubectl -n lab3 rollout status deployment/nextcloud --timeout=10m
 kubectl -n lab3 get pods,svc,configmap,secret
 ```
 
-[ConfigMap](config.yml) задают имя базы, адрес PostgreSQL, доверенные адреса Nextcloud, имя администратора и параметр обновления. Логин и пароль базы общие для двух подов. Пароль администратора нужен только Nextcloud. Ссылки на оба Secret собираются по [kustomization.yaml](kustomization.yaml).
+[ConfigMap](config.yml) задают имя базы, адрес PostgreSQL, доверенные адреса Nextcloud, имя администратора и параметр обновления. Имя базы продублировано в `nextcloud-config`, а логин и пароль базы — в секрет `nextcloud-login`. Каждый под получает настройки только из своих ресурсов: `envFrom` Nextcloud ссылается на `nextcloud-config` и `nextcloud-login`. Пароль администратора нужен только Nextcloud. Секреты собираются из env-файлов по [kustomization.yaml](kustomization.yaml): `nextcloud-login` берет учетные данные базы из `postgres.env`, а пароль администратора — из `nextcloud.env`.
 
 [PostgreSQL](postgres.yml) доступен внутри кластера по имени `postgres`. [Nextcloud](nextcloud.yml) открывает порт 80. При первой установке Kubernetes дает приложению до десяти минут на запуск. Затем liveness-проба проверяет TCP-порт Apache, а readiness-проба читает таблицу пользователей в PostgreSQL. Если база недоступна, Service убирает под из готовых адресов, а веб-сервер продолжает работать.
 

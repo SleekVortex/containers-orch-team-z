@@ -17,8 +17,6 @@ spec:
             - {name: http, containerPort: 80}
           envFrom:
             - configMapRef: {name: nextcloud-config}
-            - configMapRef: {name: postgres-config}
-            - secretRef: {name: postgres-login}
             - secretRef: {name: nextcloud-login}
           startupProbe:
             httpGet:

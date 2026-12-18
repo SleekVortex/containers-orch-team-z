@@ -8,4 +8,4 @@ secretGenerator:
   - name: postgres-login
     envs: [postgres.env]
   - name: nextcloud-login
-    envs: [nextcloud.env]
+    envs: [nextcloud.env, postgres.env]
